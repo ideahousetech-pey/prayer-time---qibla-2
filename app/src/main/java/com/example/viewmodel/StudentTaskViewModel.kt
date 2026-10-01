@@ -184,12 +184,12 @@ class StudentTaskViewModel : ViewModel() {
                 val ishaTime = parseTimeSafe(prayerTime?.isha)
 
                 val prayerDefinitions = listOf(
+                    Submission.PRAYER_ISYA to "Isya",
+                    Submission.PRAYER_TARAWIH to "Tarawih",
                     Submission.PRAYER_SUBUH to "Subuh",
                     Submission.PRAYER_DZUHUR to "Dzuhur",
                     Submission.PRAYER_ASHAR to "Ashar",
-                    Submission.PRAYER_MAGHRIB to "Maghrib",
-                    Submission.PRAYER_ISYA to "Isya",
-                    Submission.PRAYER_TARAWIH to "Tarawih"
+                    Submission.PRAYER_MAGHRIB to "Maghrib"
                 )
 
                 val items = tasks.map { task ->
