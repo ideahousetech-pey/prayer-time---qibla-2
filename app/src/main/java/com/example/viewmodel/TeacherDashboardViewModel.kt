@@ -13,6 +13,12 @@ import id.ideahousetech.prayertime_qibla.model.ramadhan.RamadhanTask
 import id.ideahousetech.prayertime_qibla.model.ramadhan.Student
 import id.ideahousetech.prayertime_qibla.model.ramadhan.Submission
 import id.ideahousetech.prayertime_qibla.model.ramadhan.Teacher
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,12 +59,14 @@ class TeacherDashboardViewModel : ViewModel() {
 
     private val auth = FirebaseAuth.getInstance()
     private val firestore = FirebaseFirestore.getInstance()
-    private val wibZoneId = ZoneId.of("Asia/Jakarta")
+    private val deviceZoneId = ZoneId.systemDefault()
 
     private val _uiState = MutableStateFlow(TeacherDashboardUiState())
     val uiState: StateFlow<TeacherDashboardUiState> = _uiState.asStateFlow()
 
     private var allTasksCache: List<RamadhanTask> = emptyList()
+    private var searchJob: Job? = null
+    private var loadStudentsJob: Job? = null
 
     fun initDashboard() {
         val currentUser = auth.currentUser ?: return
@@ -145,7 +153,11 @@ class TeacherDashboardViewModel : ViewModel() {
 
     fun onSearchQueryChanged(query: String) {
         _uiState.value = _uiState.value.copy(searchQuery = query)
-        loadStudents()
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            delay(400L)
+            loadStudents(loadMore = false)
+        }
     }
 
     fun loadStudents(loadMore: Boolean = false) {
@@ -154,7 +166,11 @@ class TeacherDashboardViewModel : ViewModel() {
         val filterClassId = state.filterClassId
         val query = state.searchQuery.trim().lowercase()
 
-        viewModelScope.launch {
+        if (!loadMore) {
+            loadStudentsJob?.cancel()
+        }
+
+        loadStudentsJob = viewModelScope.launch {
             try {
                 var queryRef: Query = firestore.collection("students")
 
@@ -191,33 +207,36 @@ class TeacherDashboardViewModel : ViewModel() {
                 val classMap = state.classes.associateBy { it.classId }
 
                 // Hitung progres masing-masing siswa (6 waktu ibadah per hari)
-                val today = LocalDate.now(wibZoneId)
+                val today = LocalDate.now(deviceZoneId)
                 val eligibleDaysCount = allTasksCache.count { task ->
                     val taskLocalDate = Instant.ofEpochMilli(task.taskDate.toDate().time)
-                        .atZone(wibZoneId)
+                        .atZone(deviceZoneId)
                         .toLocalDate()
                     !taskLocalDate.isAfter(today)
                 }.coerceAtLeast(1)
                 val eligibleItemsCount = (eligibleDaysCount * 6).coerceAtLeast(1)
 
-                val progressSummaries = studentsList.map { student ->
-                    // Ambil pengumpulan tugas siswa
-                    val subSnap = firestore.collection("submissions")
-                        .whereEqualTo("studentId", student.studentId)
-                        .whereEqualTo("status", Submission.STATUS_SELESAI)
-                        .get()
-                        .await()
+                val progressSummaries = coroutineScope {
+                    studentsList.map { student ->
+                        async {
+                            val finishedCount = student.completedCount ?: firestore.collection("submissions")
+                                .whereEqualTo("studentId", student.studentId)
+                                .whereEqualTo("status", Submission.STATUS_SELESAI)
+                                .get()
+                                .await()
+                                .size()
 
-                    val finishedCount = subSnap.size()
-                    val classObj = classMap[student.classId]
-                    val classLabel = classObj?.label ?: "-"
+                            val classObj = classMap[student.classId]
+                            val classLabel = classObj?.label ?: "-"
 
-                    StudentProgressSummary(
-                        student = student,
-                        classLabel = classLabel,
-                        completedCount = finishedCount,
-                        eligibleDayCount = eligibleItemsCount
-                    )
+                            StudentProgressSummary(
+                                student = student,
+                                classLabel = classLabel,
+                                completedCount = finishedCount,
+                                eligibleDayCount = eligibleItemsCount
+                            )
+                        }
+                    }.awaitAll()
                 }
 
                 val combined = if (loadMore) state.students + progressSummaries else progressSummaries
@@ -227,6 +246,8 @@ class TeacherDashboardViewModel : ViewModel() {
                     lastVisibleDoc = lastDoc,
                     hasMorePages = snap.documents.size >= 20
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     errorMessage = "Gagal memuat siswa: ${e.localizedMessage ?: "Terjadi kesalahan"}"
@@ -328,18 +349,18 @@ class TeacherDashboardViewModel : ViewModel() {
                 }.toMap()
 
                 val prayerDefinitions = listOf(
+                    Submission.PRAYER_ISYA to "Isya",
+                    Submission.PRAYER_TARAWIH to "Tarawih",
                     Submission.PRAYER_SUBUH to "Subuh",
                     Submission.PRAYER_DZUHUR to "Dzuhur",
                     Submission.PRAYER_ASHAR to "Ashar",
-                    Submission.PRAYER_MAGHRIB to "Maghrib",
-                    Submission.PRAYER_ISYA to "Isya",
-                    Submission.PRAYER_TARAWIH to "Tarawih"
+                    Submission.PRAYER_MAGHRIB to "Maghrib"
                 )
 
-                val today = LocalDate.now(wibZoneId)
+                val today = LocalDate.now(deviceZoneId)
                 val detailItems = allTasksCache.map { task ->
                     val taskLocalDate = Instant.ofEpochMilli(task.taskDate.toDate().time)
-                        .atZone(wibZoneId)
+                        .atZone(deviceZoneId)
                         .toLocalDate()
 
                     val lockState = when {
@@ -422,6 +443,27 @@ class TeacherDashboardViewModel : ViewModel() {
             errorMessage = null,
             classCreationMessage = null
         )
+    }
+
+    fun buildStudentsCsv(students: List<StudentProgressSummary>): String {
+        fun escapeCsv(value: String): String = "\"${value.replace("\"", "\"\"")}\""
+        val sb = StringBuilder()
+        sb.appendLine("Nama Siswa,Nomor Absen,Kelas,Ibadah Selesai,Target Ibadah,Persentase (%),Email Orang Tua")
+        for (s in students) {
+            val percentage = if (s.eligibleDayCount > 0) (s.completedCount * 100) / s.eligibleDayCount else 0
+            sb.appendLine(
+                listOf(
+                    escapeCsv(s.student.name),
+                    escapeCsv(s.student.absenNumber),
+                    escapeCsv(s.classLabel),
+                    s.completedCount.toString(),
+                    s.eligibleDayCount.toString(),
+                    percentage.toString(),
+                    escapeCsv(s.student.parentEmail)
+                ).joinToString(",")
+            )
+        }
+        return sb.toString()
     }
 
     fun closeStudentDetail() {

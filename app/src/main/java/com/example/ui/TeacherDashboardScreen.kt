@@ -1,5 +1,8 @@
 package id.ideahousetech.prayertime_qibla.ui
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +19,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.School
@@ -27,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,9 +53,30 @@ fun TeacherDashboardScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
     var showCreateClassDialog by remember { mutableStateOf(false) }
     var newClassLabel by remember { mutableStateOf("") }
     var classToDeactivate by remember { mutableStateOf<RamadhanClass?>(null) }
+
+    val csvExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val csvContent = viewModel.buildStudentsCsv(uiState.students)
+                context.contentResolver.openOutputStream(uri)
+                    ?.bufferedWriter(Charsets.UTF_8)
+                    ?.use { it.write(csvContent) }
+                Toast.makeText(context, "Rekap CSV berhasil disimpan", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(
+                    context,
+                    "Gagal menyimpan CSV: ${e.localizedMessage ?: "Terjadi kesalahan"}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.initDashboard()
@@ -474,14 +500,51 @@ fun TeacherDashboardScreen(
             Spacer(Modifier.height(8.dp))
 
             // Daftar Siswa & Ringkasan Progres
-            Text(
-                text = "Daftar Siswa (${uiState.students.size}):",
-                fontSize = 14.sp,
-                fontFamily = NunitoFont,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Daftar Siswa (${uiState.students.size}):",
+                    fontSize = 14.sp,
+                    fontFamily = NunitoFont,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+
+                if (uiState.students.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            val rawLabel = if (uiState.isKoordinator) {
+                                uiState.classes.firstOrNull { it.classId == uiState.filterClassId }?.label ?: "semua_kelas"
+                            } else {
+                                uiState.selectedClass?.label ?: "semua_kelas"
+                            }
+                            val classSuffix = rawLabel.trim().lowercase().replace(Regex("[^a-z0-9_]+"), "_")
+                            csvExportLauncher.launch("rekap_ramadhan_${classSuffix}.csv")
+                        },
+                        modifier = Modifier.testTag("export_csv_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = "Ekspor CSV",
+                            tint = GoldPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "Ekspor CSV",
+                            color = GoldPrimary,
+                            fontSize = 13.sp,
+                            fontFamily = NunitoFont,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
 
             if (uiState.isLoading) {
                 Box(

@@ -5,11 +5,13 @@ import id.ideahousetech.prayertime_qibla.model.ramadhan.RamadhanTask
 import id.ideahousetech.prayertime_qibla.model.ramadhan.Submission
 import id.ideahousetech.prayertime_qibla.utils.HijriDateUtils
 import id.ideahousetech.prayertime_qibla.viewmodel.PrayerSubmissionUiModel
+import id.ideahousetech.prayertime_qibla.viewmodel.StudentTaskViewModel
 import id.ideahousetech.prayertime_qibla.viewmodel.TaskItemUiModel
 import id.ideahousetech.prayertime_qibla.viewmodel.TaskLockState
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 
 class RamadhanPrayerTaskTest {
@@ -153,5 +155,54 @@ class RamadhanPrayerTaskTest {
         assertEquals(TaskLockState.EXPIRED, checkLock(Submission.PRAYER_MAGHRIB, LocalTime.of(20, 0)))
         assertEquals(TaskLockState.ACTIVE, checkLock(Submission.PRAYER_ISYA, LocalTime.of(20, 0)))
         assertEquals(TaskLockState.ACTIVE, checkLock(Submission.PRAYER_TARAWIH, LocalTime.of(20, 0)))
+    }
+
+    @Test
+    fun testHijriNightBeforeWindow() {
+        val taskDate = LocalDate.of(2027, 2, 8)
+        val fajr = LocalTime.of(4, 30)
+        val dhuhr = LocalTime.of(12, 0)
+        val asr = LocalTime.of(15, 15)
+        val maghrib = LocalTime.of(18, 5)
+        val isha = LocalTime.of(19, 15)
+
+        fun lockAt(prayerType: String, now: LocalDateTime): TaskLockState {
+            return StudentTaskViewModel.calculateHijriPrayerLockState(
+                prayerType = prayerType,
+                taskLocalDate = taskDate,
+                nowDateTime = now,
+                fajr = fajr,
+                dhuhr = dhuhr,
+                asr = asr,
+                maghrib = maghrib,
+                isha = isha
+            )
+        }
+
+        // 2027-02-07 20:00 (Malam Tarawih 1 Ramadhan) -> ISYA & TARAWIH ACTIVE, SUBUH NOT_STARTED
+        val nightBefore = LocalDateTime.of(2027, 2, 7, 20, 0)
+        assertEquals(TaskLockState.ACTIVE, lockAt(Submission.PRAYER_ISYA, nightBefore))
+        assertEquals(TaskLockState.ACTIVE, lockAt(Submission.PRAYER_TARAWIH, nightBefore))
+        assertEquals(TaskLockState.NOT_STARTED, lockAt(Submission.PRAYER_SUBUH, nightBefore))
+
+        // 2027-02-08 03:30 (Sahur 1 Ramadhan) -> ISYA & TARAWIH masih ACTIVE, SUBUH NOT_STARTED
+        val sahur = LocalDateTime.of(2027, 2, 8, 3, 30)
+        assertEquals(TaskLockState.ACTIVE, lockAt(Submission.PRAYER_ISYA, sahur))
+        assertEquals(TaskLockState.ACTIVE, lockAt(Submission.PRAYER_TARAWIH, sahur))
+        assertEquals(TaskLockState.NOT_STARTED, lockAt(Submission.PRAYER_SUBUH, sahur))
+
+        // 2027-02-08 05:00 (Pagi 1 Ramadhan) -> ISYA & TARAWIH EXPIRED, SUBUH ACTIVE
+        val morning = LocalDateTime.of(2027, 2, 8, 5, 0)
+        assertEquals(TaskLockState.EXPIRED, lockAt(Submission.PRAYER_ISYA, morning))
+        assertEquals(TaskLockState.EXPIRED, lockAt(Submission.PRAYER_TARAWIH, morning))
+        assertEquals(TaskLockState.ACTIVE, lockAt(Submission.PRAYER_SUBUH, morning))
+
+        // 2027-02-08 18:30 (Maghrib 1 Ramadhan) -> MAGHRIB ACTIVE
+        val maghribTime = LocalDateTime.of(2027, 2, 8, 18, 30)
+        assertEquals(TaskLockState.ACTIVE, lockAt(Submission.PRAYER_MAGHRIB, maghribTime))
+
+        // 2027-02-08 19:30 (Sudah masuk Isya Malam 2 Ramadhan) -> MAGHRIB Hari-1 EXPIRED
+        val nextNight = LocalDateTime.of(2027, 2, 8, 19, 30)
+        assertEquals(TaskLockState.EXPIRED, lockAt(Submission.PRAYER_MAGHRIB, nextNight))
     }
 }

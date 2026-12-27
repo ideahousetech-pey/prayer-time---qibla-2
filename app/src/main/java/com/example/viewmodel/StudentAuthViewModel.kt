@@ -38,12 +38,17 @@ class StudentAuthViewModel : ViewModel() {
 
     /**
      * Membentuk email sintetis internal untuk akun siswa (tanpa mewajibkan email asli anak SD).
-     * Format: {nama_bersih}.{classId}@siswa.internal
+     * Format: {nama_bersih}.{classId}@siswa.internal atau {nama_bersih}.{absen}.{classId}@siswa.internal
      */
-    fun createSyntheticEmail(name: String, classId: String): String {
+    fun createSyntheticEmail(name: String, classId: String, absenNumber: String = ""): String {
         val sanitized = name.trim().lowercase().replace(Regex("[^a-z0-9]"), "")
         val sanitizedClass = classId.trim().lowercase().replace(Regex("[^a-z0-9]"), "")
-        return "$sanitized.$sanitizedClass@siswa.internal"
+        val sanitizedAbsen = absenNumber.trim().lowercase().replace(Regex("[^a-z0-9]"), "")
+        return if (sanitizedAbsen.isEmpty()) {
+            "$sanitized.$sanitizedClass@siswa.internal"
+        } else {
+            "$sanitized.$sanitizedAbsen.$sanitizedClass@siswa.internal"
+        }
     }
 
     fun checkCurrentStudent() {
@@ -70,6 +75,7 @@ class StudentAuthViewModel : ViewModel() {
         name: String,
         classId: String,
         password: String,
+        absenNumber: String = "",
         onSuccess: () -> Unit
     ) {
         val trimmedName = name.trim()
@@ -86,7 +92,7 @@ class StudentAuthViewModel : ViewModel() {
             return
         }
 
-        val syntheticEmail = createSyntheticEmail(trimmedName, classId)
+        val syntheticEmail = createSyntheticEmail(trimmedName, classId, absenNumber)
         _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
 
         viewModelScope.launch {
@@ -133,6 +139,7 @@ class StudentAuthViewModel : ViewModel() {
         password: String,
         confirmPass: String,
         parentEmail: String?,
+        absenNumber: String = "",
         onSuccess: () -> Unit
     ) {
         val trimmedName = name.trim()
@@ -165,7 +172,7 @@ class StudentAuthViewModel : ViewModel() {
             var createdUserUid: String? = null
             try {
                 // 1. Buat akun Firebase Auth DULU dengan email sintetis sehingga request.auth != null
-                val syntheticEmail = createSyntheticEmail(trimmedName, classLabel)
+                val syntheticEmail = createSyntheticEmail(trimmedName, classLabel, absenNumber)
                 val authResult = auth.createUserWithEmailAndPassword(syntheticEmail, password).await()
                 val user = authResult.user ?: throw IllegalStateException("Gagal membuat akun siswa")
                 createdUserUid = user.uid
@@ -214,10 +221,14 @@ class StudentAuthViewModel : ViewModel() {
                     name = trimmedName,
                     nameLower = trimmedName.lowercase(),
                     classId = resolvedClassId,
-                    createdAt = Timestamp.now()
+                    createdAt = Timestamp.now(),
+                    absenNumber = absenNumber.trim(),
+                    parentEmail = parentEmail?.trim()?.lowercase() ?: ""
                 )
 
                 firestore.collection("students").document(user.uid).set(student).await()
+
+                auth.signOut()
 
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
@@ -235,7 +246,7 @@ class StudentAuthViewModel : ViewModel() {
 
                 val msg = when {
                     e.message?.contains("email-already-in-use", ignoreCase = true) == true ->
-                        "Nama siswa '$trimmedName' di kelas $classLabel sudah terdaftar. Silakan login."
+                        "Nama siswa '$trimmedName' di kelas $classLabel sudah terdaftar. Jika ada teman dengan nama sama, isi kolom Nomor Absen/NISN (opsional) lalu coba daftar lagi."
                     e.message?.contains("network", ignoreCase = true) == true ->
                         "Gagal terhubung ke server. Periksa jaringan internet Anda."
                     else -> "Gagal mendaftar: ${e.localizedMessage ?: "Terjadi kesalahan"}"

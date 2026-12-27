@@ -12,5 +12,8 @@ data class Student(
     val name: String = "",
     val nameLower: String = "",       // name.lowercase(), untuk search prefix
     val classId: String = "",
-    val createdAt: Timestamp = Timestamp.now()
+    val createdAt: Timestamp = Timestamp.now(),
+    val completedCount: Int? = null,
+    val absenNumber: String = "",
+    val parentEmail: String = ""
 )

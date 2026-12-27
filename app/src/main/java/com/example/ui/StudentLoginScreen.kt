@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
@@ -53,6 +54,7 @@ fun StudentLoginScreen(
     val focusManager = LocalFocusManager.current
 
     var name by remember { mutableStateOf("") }
+    var absenNumber by remember { mutableStateOf("") }
     var selectedClass by remember { mutableStateOf("1A") }
     var password by remember { mutableStateOf("") }
     var isPasswordVisible by remember { mutableStateOf(false) }
@@ -192,6 +194,33 @@ fun StudentLoginScreen(
 
             Spacer(Modifier.height(14.dp))
 
+            // Input Nomor Absen / NISN (Opsional)
+            OutlinedTextField(
+                value = absenNumber,
+                onValueChange = {
+                    absenNumber = it
+                    viewModel.clearMessages()
+                },
+                label = { Text("Nomor Absen / NISN (kosongkan jika tidak diisi saat daftar)") },
+                leadingIcon = {
+                    Icon(Icons.Filled.Badge, contentDescription = null, tint = TextSecondary)
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = GoldPrimary,
+                    unfocusedBorderColor = CardElevated,
+                    focusedLabelColor = GoldPrimary,
+                    unfocusedContainerColor = CardSurface,
+                    focusedContainerColor = CardSurface
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("student_absen_input")
+            )
+
+            Spacer(Modifier.height(14.dp))
+
             // Exposed Dropdown Kelas
             ExposedDropdownMenuBox(
                 expanded = isDropdownExpanded,
@@ -267,7 +296,13 @@ fun StudentLoginScreen(
                 keyboardActions = KeyboardActions(
                     onDone = {
                         focusManager.clearFocus()
-                        viewModel.login(name, selectedClass, password, onLoginSuccess)
+                        viewModel.login(
+                            name = name,
+                            classId = selectedClass,
+                            password = password,
+                            absenNumber = absenNumber,
+                            onSuccess = onLoginSuccess
+                        )
                     }
                 ),
                 singleLine = true,
@@ -290,7 +325,13 @@ fun StudentLoginScreen(
             Button(
                 onClick = {
                     focusManager.clearFocus()
-                    viewModel.login(name, selectedClass, password, onLoginSuccess)
+                    viewModel.login(
+                        name = name,
+                        classId = selectedClass,
+                        password = password,
+                        absenNumber = absenNumber,
+                        onSuccess = onLoginSuccess
+                    )
                 },
                 enabled = !uiState.isLoading,
                 shape = RoundedCornerShape(14.dp),

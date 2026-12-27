@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Key
@@ -52,6 +53,7 @@ fun StudentRegisterScreen(
     val focusManager = LocalFocusManager.current
 
     var name by remember { mutableStateOf("") }
+    var absenNumber by remember { mutableStateOf("") }
     var selectedClass by remember { mutableStateOf("1A") }
     var classCode by remember { mutableStateOf("") }
     var parentEmail by remember { mutableStateOf("") }
@@ -161,6 +163,33 @@ fun StudentRegisterScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("register_name_input")
+            )
+
+            Spacer(Modifier.height(14.dp))
+
+            // Input Nomor Absen / NISN (Opsional)
+            OutlinedTextField(
+                value = absenNumber,
+                onValueChange = {
+                    absenNumber = it
+                    viewModel.clearMessages()
+                },
+                label = { Text("Nomor Absen / NISN (opsional, jika ada nama sama)") },
+                leadingIcon = {
+                    Icon(Icons.Filled.Badge, contentDescription = null, tint = TextSecondary)
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = GoldPrimary,
+                    unfocusedBorderColor = CardElevated,
+                    focusedLabelColor = GoldPrimary,
+                    unfocusedContainerColor = CardSurface,
+                    focusedContainerColor = CardSurface
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("register_absen_input")
             )
 
             Spacer(Modifier.height(14.dp))
@@ -341,6 +370,7 @@ fun StudentRegisterScreen(
                             password = password,
                             confirmPass = confirmPassword,
                             parentEmail = parentEmail.ifBlank { null },
+                            absenNumber = absenNumber,
                             onSuccess = onRegisterSuccess
                         )
                     }
@@ -372,6 +402,7 @@ fun StudentRegisterScreen(
                         password = password,
                         confirmPass = confirmPassword,
                         parentEmail = parentEmail.ifBlank { null },
+                        absenNumber = absenNumber,
                         onSuccess = onRegisterSuccess
                     )
                 },

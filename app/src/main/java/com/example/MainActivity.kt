@@ -44,6 +44,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -142,7 +143,7 @@ class MainActivity : ComponentActivity() {
             val currentContext = LocalContext.current
             val currentPrefs = remember { id.ideahousetech.prayertime_qibla.utils.SecurePrefs.get(currentContext) }
             
-            var showSplash by remember { mutableStateOf(true) }
+            var showSplash by rememberSaveable { mutableStateOf(true) }
             var showOnboarding by remember {
                 mutableStateOf(!currentPrefs.getBoolean(PrefsKeys.IS_ONBOARDING_COMPLETED, false))
             }
@@ -220,7 +221,7 @@ fun MainLayout(
     exploreViewModel: ExploreViewModel
 ) {
     val context = LocalContext.current
-    var currentScreen by remember { mutableStateOf(AppScreen.SHOLAT) }
+    var currentScreen by rememberSaveable { mutableStateOf(AppScreen.SHOLAT) }
     var screenHistory by remember { mutableStateOf(listOf<AppScreen>()) }
 
     val studentAuthViewModel: StudentAuthViewModel = viewModel()
@@ -302,26 +303,6 @@ fun MainLayout(
 
     val userLocation by locationViewModel.userLocation.collectAsState()
 
-    // 0. Mulai AdzanForegroundService jika alarm diset aktif hulu-hilir
-    LaunchedEffect(Unit) {
-        val prefs = id.ideahousetech.prayertime_qibla.utils.SecurePrefs.get(context)
-        if (prefs.getBoolean(PrefsKeys.ENABLE_ADZAN_ALARM, true)) {
-            val intent = android.content.Intent(context, id.ideahousetech.prayertime_qibla.service.AdzanForegroundService::class.java).apply {
-                action = id.ideahousetech.prayertime_qibla.service.AdzanForegroundService.ACTION_START
-            }
-            id.ideahousetech.prayertime_qibla.utils.IntentSecurityUtils.signIntent(intent)
-            try {
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                    context.startForegroundService(intent)
-                } else {
-                    context.startService(intent)
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("MainActivity", "Gagal mendirikan AdzanForegroundService: ${e.message}")
-            }
-        }
-    }
-
     // 1. Integrasi Izin Lokasi dan Notifikasi di Awal Startup (Android Runtime Permissions)
     val permissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -348,7 +329,8 @@ fun MainLayout(
             permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
         }
 
-        val hasLocation = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasLocation = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (!hasLocation) {
             permissionsLauncher.launch(permissionsToRequest.toTypedArray())
         } else {

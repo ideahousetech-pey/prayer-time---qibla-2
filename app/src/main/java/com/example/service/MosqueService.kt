@@ -92,7 +92,7 @@ class MosqueService {
      * 2. Jika hasil kosong atau semua base URL gagal/timeout, fallback ke Mock Data.
      * 3. Radius dibatasi maksimal 2000m dan hasil dibatasi maksimal 5 masjid terdekat.
      */
-    suspend fun searchNearbyMosques(lat: Double, lon: Double, initialRadius: Int = 2000): List<Mosque> {
+    suspend fun searchNearbyMosques(lat: Double, lon: Double, initialRadius: Int = 1000): List<Mosque> {
         if (!isValidCoordinate(lat, lon)) {
             Log.e("MosqueService", "Koordinat tidak valid: $lat, $lon")
             return emptyList()
@@ -121,9 +121,9 @@ class MosqueService {
             Log.e("MosqueService", "Exception saat eksekusi Overpass API: ${e.message}", e)
         }
 
-        // 2. Jika Overpass kosong atau gagal pada semua server, aktifkan Fallback Mock Data (dibatasi 5 terdekat)
-        Log.i("MosqueService", "Overpass kosong atau gagal di semua server, mengaktifkan Fallback Mock Data")
-        return generateMockMosques(lat, lon).take(5)
+        // 2. Jika Overpass kosong atau gagal pada semua server, kembalikan list kosong (tanpa mock palsu)
+        Log.i("MosqueService", "Overpass kosong atau gagal di semua server, mengembalikan daftar kosong")
+        return emptyList()
     }
 
     /**
@@ -210,7 +210,7 @@ class MosqueService {
         }
 
         val apiKey = BuildConfig.GOOGLE_MAPS_API_KEY
-        if (apiKey.isBlank() || apiKey == "MY_GOOGLE_MAPS_API_KEY" || apiKey.contains("AIzaSyBTvsd7ACUNZJwJaqJZDiBrr3FJ11xekAI")) {
+        if (apiKey.isBlank() || apiKey == "MY_GOOGLE_MAPS_API_KEY") {
             Log.i("MosqueService", "Google API Key tidak aktif, fallback ke Mock Data")
             return generateMockMosques(lat, lon)
         }

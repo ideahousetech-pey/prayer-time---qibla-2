@@ -10,7 +10,6 @@ import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.CertificatePinner
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -38,19 +37,8 @@ class PrayerService(private val context: Context) {
     // Konfigurasi HTTP Network client dengan logging interceptor, Cache (5MB), dan RetryInterceptor
     private val okHttpCache = okhttp3.Cache(context.cacheDir, 5 * 1024 * 1024L)
 
-    // SSL Pinning Configuration
-    private val certificatePinner = CertificatePinner.Builder()
-        .add("api.aladhan.com", "sha256/bHNfE1QgjMtEXmwEnjrKvgNKkm12O5mCNV9obizl7P0=") // ZeroSSL Leaf Pin
-        .add("api.aladhan.com", "sha256/rnhtVs65ADYfQGtMuB0jq2kZwwHy6/iqnBiUKcK1m0Y=") // ZeroSSL Intermediate Pin
-        .add("api.aladhan.com", "sha256/Douxi77vs4G+Ib/BogbTFymEYq0QSFXwSgVCaZcI09Q=") // Sectigo Root Pin
-        .add("aladhan.com", "sha256/bHNfE1QgjMtEXmwEnjrKvgNKkm12O5mCNV9obizl7P0=")
-        .add("aladhan.com", "sha256/rnhtVs65ADYfQGtMuB0jq2kZwwHy6/iqnBiUKcK1m0Y=")
-        .add("aladhan.com", "sha256/Douxi77vs4G+Ib/BogbTFymEYq0QSFXwSgVCaZcI09Q=")
-        .build()
-
     private val httpClient = OkHttpClient.Builder()
         .cache(okHttpCache)
-        .certificatePinner(certificatePinner)
         .addInterceptor(SecurityInterceptor()) // Security Interceptor
         .addInterceptor(HttpLoggingInterceptor().apply {
             // Logging hanya aktif saat debug, TIDAK di release
@@ -309,12 +297,12 @@ class PrayerService(private val context: Context) {
         calendar.set(Calendar.HOUR_OF_DAY, 0)
         
         val maxDays = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
-        val tzi = TimeZone.getDefault().rawOffset / (1000 * 60 * 60).toDouble() // Timezone offset perangkat (contoh +7)
 
         val formatGregorian = SimpleDateFormat("EEEE, d MMMM yyyy", Locale("id", "ID"))
 
         for (day in 1..maxDays) {
             calendar.set(Calendar.DAY_OF_MONTH, day)
+            val tzi = TimeZone.getDefault().getOffset(calendar.timeInMillis) / (1000.0 * 60.0 * 60.0)
             val currentDate = calendar.time
             val dateStr = formatGregorian.format(currentDate)
 
@@ -329,14 +317,21 @@ class PrayerService(private val context: Context) {
             val l = q + 1.915 * sin(Math.toRadians(g)) + 0.020 * sin(Math.toRadians(2.0 * g))
             val r = 1.00014 - 0.01671 * cos(Math.toRadians(g)) - 0.00014 * cos(Math.toRadians(2 * g))
             val e = 23.439 - 0.00000036 * d
-            val RA = Math.toDegrees(asin(sin(Math.toRadians(e)) * sin(Math.toRadians(l)))) / 15.0
 
             // Kemiringan matahari (declination)
             val declination = Math.toDegrees(asin(sin(Math.toRadians(e)) * sin(Math.toRadians(l))))
-            // Equation of Time (persamaan waktu)
-            val u = d / 36525.0
-            val L0 = 280.46607 + 36000.7698 * u
-            val ET = (-(1.914666 * sin(Math.toRadians(g)) + 0.019993 * sin(Math.toRadians(2 * g))) * 4.0) / 60.0
+
+            // Equation of Time (rumus astronomis USNO termasuk kemiringan ekliptika)
+            val raRad = kotlin.math.atan2(
+                cos(Math.toRadians(e)) * sin(Math.toRadians(l)),
+                cos(Math.toRadians(l))
+            )
+            val raDeg = ((Math.toDegrees(raRad) % 360.0) + 360.0) % 360.0
+            val qNorm = ((q % 360.0) + 360.0) % 360.0
+            var diffQRA = qNorm - raDeg
+            if (diffQRA > 180.0) diffQRA -= 360.0
+            if (diffQRA < -180.0) diffQRA += 360.0
+            val ET = diffQRA / 15.0
 
             // Jam Dzuhur adalah lintasan Matahari melintasi Meridian Utama setempat
             // Standard Dzuhur: 12 + TimeZone_Offset - (Longitude / 15) - EquationOfTime + Ikhtiyati (2 menit)
@@ -347,8 +342,8 @@ class PrayerService(private val context: Context) {
             val fajrTimeAndHour = baseDhuhr - (hourAngleFajr / 15.0)
             val imsakTimeAndHour = fajrTimeAndHour - (10.0 / 60.0)
 
-            // Hitung Sudut Jam untuk Maghrib (Sun latitude = -1 derajat)
-            val hourAngleMaghrib = getHourAngle(-1.0, latitude, declination)
+            // Hitung Sudut Jam untuk Maghrib (standar astronomis -0.833 derajat)
+            val hourAngleMaghrib = getHourAngle(-0.833, latitude, declination)
             val maghribTimeAndHour = baseDhuhr + (hourAngleMaghrib / 15.0)
 
             // Hitung Sudut Jam untuk Isya (Sun latitude = -18 derajat)
@@ -358,22 +353,17 @@ class PrayerService(private val context: Context) {
             // Hitung Ashar menggunakan fungsi astronomis yang disempurnakan (Mazhab Syafi'i)
             val asrTimeAndHour = calculateAsrTime(latitude, declination, baseDhuhr, 1)
 
-            val sharedPrefs = SecurePrefs.get(context)
-            val offsetVal = sharedPrefs.getInt(PrefsKeys.PRAYER_TIME_OFFSET, 0)
-
+            // Kembalikan waktu mentah tanpa offset; offset diterapkan tepat satu kali di getMonthlyPrayerTimes()
             days.add(
-                applyOffsetToPrayerTime(
-                    PrayerTime(
-                        dateGregorian = dateStr,
-                        dateHijri = hijriDays,
-                        fajr = formatDoubleToTimeString(fajrTimeAndHour),
-                        dhuhr = formatDoubleToTimeString(baseDhuhr),
-                        asr = formatDoubleToTimeString(asrTimeAndHour),
-                        maghrib = formatDoubleToTimeString(maghribTimeAndHour),
-                        isha = formatDoubleToTimeString(ishaTimeAndHour),
-                        imsak = formatDoubleToTimeString(imsakTimeAndHour)
-                    ),
-                    offsetVal
+                PrayerTime(
+                    dateGregorian = dateStr,
+                    dateHijri = hijriDays,
+                    fajr = formatDoubleToTimeString(fajrTimeAndHour),
+                    dhuhr = formatDoubleToTimeString(baseDhuhr),
+                    asr = formatDoubleToTimeString(asrTimeAndHour),
+                    maghrib = formatDoubleToTimeString(maghribTimeAndHour),
+                    isha = formatDoubleToTimeString(ishaTimeAndHour),
+                    imsak = formatDoubleToTimeString(imsakTimeAndHour)
                 )
             )
         }
@@ -440,7 +430,7 @@ class PrayerService(private val context: Context) {
         if (hTmp >= 24) hTmp -= 24.0
         val h = hTmp.toInt()
         val m = ((hTmp - h) * 60).toInt()
-        return "%02d:%02d".format(Locale.getDefault(), h, m)
+        return "%02d:%02d".format(Locale.US, h, m)
     }
 
     private fun getRoughHijriDate(calendar: Calendar): String {

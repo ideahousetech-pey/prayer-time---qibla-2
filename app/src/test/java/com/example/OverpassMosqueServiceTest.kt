@@ -131,7 +131,7 @@ class OverpassMosqueServiceTest {
     @Test
     fun testResultLimitedToTop5Closest() = kotlinx.coroutines.runBlocking {
         val result = mosqueService.searchNearbyMosques(-6.2000, 106.8166, 2000)
-        assertTrue("Result size should be <= 5, actual: ${result.size}", result.size in 1..5)
+        assertTrue("Result size should be <= 5, actual: ${result.size}", result.size <= 5)
         for (i in 0 until result.size - 1) {
             assertTrue(
                 "Results must be sorted by distance: ${result[i].distanceMeters} <= ${result[i+1].distanceMeters}",

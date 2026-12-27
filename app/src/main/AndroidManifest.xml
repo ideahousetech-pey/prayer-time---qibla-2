@@ -19,7 +19,7 @@
 
     <!-- Izin Foreground Service -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <!-- Izin Tambahan & Pemulihan Sistem (Critical untuk reschedule alarm pasca-reboot) -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -85,16 +85,13 @@
         <!-- Registrasi Foreground Service -->
         <service
             android:name=".service.AdzanForegroundService"
-            android:foregroundServiceType="specialUse"
-            android:exported="false">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Layanan ini menjaga agar scheduler adzan tetap berjalan tepat waktu dan tidak di-kill oleh OS." />
-        </service>
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="false" />
 
         <!-- Widget Sholat: Small (2x2) -->
         <receiver
             android:name=".widget.PrayerSmallWidgetProvider"
             android:exported="true"
-            android:permission="id.ideahousetech.prayertime_qibla.permission.SECURE_WIDGET"
             android:label="Jadwal Sholat (Small)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -108,7 +105,6 @@
         <receiver
             android:name=".widget.PrayerMediumWidgetProvider"
             android:exported="true"
-            android:permission="id.ideahousetech.prayertime_qibla.permission.SECURE_WIDGET"
             android:label="Jadwal Sholat (Medium)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -122,7 +118,6 @@
         <receiver
             android:name=".widget.PrayerLargeWidgetProvider"
             android:exported="true"
-            android:permission="id.ideahousetech.prayertime_qibla.permission.SECURE_WIDGET"
             android:label="Jadwal Sholat (Large)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

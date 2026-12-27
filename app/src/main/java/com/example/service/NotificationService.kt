@@ -184,6 +184,13 @@ class NotificationService(private val context: Context) {
             // 3. Pastikan WakeLock dan AudioFocus SELALU dirilis di dalam finally block
             releaseAudioFocus()
             releaseWakeLock()
+            try {
+                val stopIntent = Intent(context, AdzanForegroundService::class.java).apply {
+                    action = AdzanForegroundService.ACTION_STOP
+                }
+                IntentSecurityUtils.signIntent(stopIntent)
+                context.startService(stopIntent)
+            } catch (_: Exception) {}
         }
     }
 
@@ -338,6 +345,18 @@ class NotificationService(private val context: Context) {
                 releasePlayer()
                 true
             }
+
+            try {
+                val startIntent = Intent(context, AdzanForegroundService::class.java).apply {
+                    action = AdzanForegroundService.ACTION_START
+                }
+                IntentSecurityUtils.signIntent(startIntent)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(startIntent)
+                } else {
+                    context.startService(startIntent)
+                }
+            } catch (_: Exception) {}
 
             player.prepareAsync()  // NON-BLOCKING — tidak blok main thread
 

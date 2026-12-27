@@ -27,7 +27,7 @@ class ExploreViewModel(
     private val _mosqueState = MutableStateFlow<MosqueUiState>(MosqueUiState.Idle)
     val mosqueState: StateFlow<MosqueUiState> = _mosqueState.asStateFlow()
 
-    private val _searchRadius = MutableStateFlow(2000) // Default radius 2000 meter
+    private val _searchRadius = MutableStateFlow(1000) // Default radius 1000 meter
     val searchRadius: StateFlow<Int> = _searchRadius.asStateFlow()
 
     private var lastSearchTime = 0L
@@ -51,16 +51,21 @@ class ExploreViewModel(
             return
         }
 
-        // 2. Optimasi Cooldown (15 detik) jika tidak dipaksa refresh
-        if (!forceRefresh && (currentTime - lastSearchTime < 15_000)) {
+        // Hitung jarak dari pencarian sebelumnya lebih dulu
+        val lastLoc = lastSearchLocation
+        val distanceMoved = lastLoc?.let {
+            mosqueService.haversineDistance(it.first, it.second, lat, lon)
+        }
+        val movedFar = distanceMoved != null && distanceMoved >= 1000.0
+
+        // 2. Optimasi Cooldown (15 detik) jika tidak dipaksa refresh dan tidak berpindah jauh (>= 1 km)
+        if (!forceRefresh && !movedFar && (currentTime - lastSearchTime < 15_000)) {
             Log.i("ExploreViewModel", "Pencarian diabaikan: Cooldown 15 detik aktif. Sisa waktu: ${(15_000 - (currentTime - lastSearchTime)) / 1000}s")
             return
         }
 
         // 3. Optimasi Jarak Threshold (100 meter) jika tidak dipaksa refresh
-        val lastLoc = lastSearchLocation
-        if (!forceRefresh && lastLoc != null) {
-            val distanceMoved = mosqueService.haversineDistance(lastLoc.first, lastLoc.second, lat, lon)
+        if (!forceRefresh && distanceMoved != null) {
             Log.d("ExploreViewModel", "Pengguna bergeser sejauh: $distanceMoved meter dari pencarian sebelumnya.")
             if (distanceMoved < 100.0 && (_mosqueState.value is MosqueUiState.Success || _mosqueState.value is MosqueUiState.Empty)) {
                 Log.i("ExploreViewModel", "Pencarian diabaikan: User bergeser kurang dari 100m ($distanceMoved m).")
@@ -109,7 +114,7 @@ class ExploreViewModel(
      * Mengulang pencarian terakhir secara paksa (force refresh).
      */
     fun retry(lat: Double, lon: Double) {
-        _searchRadius.value = 2000 // Reset ke default
+        _searchRadius.value = 1000 // Reset ke default
         searchMosques(lat, lon, forceRefresh = true)
     }
 

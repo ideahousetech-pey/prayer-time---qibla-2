@@ -111,6 +111,7 @@ object IntentSecurityUtils {
                 is Boolean -> cleanBundle.putBoolean(key, value)
                 is Float -> cleanBundle.putFloat(key, value)
                 is Double -> cleanBundle.putDouble(key, value)
+                is IntArray -> cleanBundle.putIntArray(key, value)
                 // Abaikan parcelable/serializable eksternal yang mencurigakan
             }
         }

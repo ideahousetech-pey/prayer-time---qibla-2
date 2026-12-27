@@ -47,10 +47,13 @@ class SecurityTestSuite {
 
     @Test
     fun testCertificatePinningValidation() {
-        // Konfigurasi pin aktual yang aktif (ZeroSSL dan Sectigo Root)
+        // Konfigurasi pin aktual yang aktif (Actalis CA dan backup ZeroSSL/Sectigo)
         val pinner = CertificatePinner.Builder()
-            .add("api.aladhan.com", "sha256/bHNfE1QgjMtEXmwEnjrKvgNKkm12O5mCNV9obizl7P0=")
+            .add("api.aladhan.com", "sha256/ibvUrcJ7u/1pPhpVtWa4oWxXajQRsRb/0e33Zx8NHmA=")
+            .add("api.aladhan.com", "sha256/j5TO3ZpcFovhPQUR9n6SZk6Jh2IkzvEvf865Gmf45vA=")
+            .add("api.aladhan.com", "sha256/JdSRPPWHCXQU0p0m9sGxlCzW1k6vRdD8+BUmrbqW0yQ=")
             .add("api.aladhan.com", "sha256/rnhtVs65ADYfQGtMuB0jq2kZwwHy6/iqnBiUKcK1m0Y=")
+            .add("api.aladhan.com", "sha256/Douxi77vs4G+Ib/BogbTFymEYq0QSFXwSgVCaZcI09Q=")
             .build()
 
         // Verifikasi bahwa domain terdaftar dalam CertificatePinner
@@ -60,7 +63,7 @@ class SecurityTestSuite {
     @Test
     fun testMitmRejectionSimulation() {
         val pinner = CertificatePinner.Builder()
-            .add("api.aladhan.com", "sha256/bHNfE1QgjMtEXmwEnjrKvgNKkm12O5mCNV9obizl7P0=")
+            .add("api.aladhan.com", "sha256/ibvUrcJ7u/1pPhpVtWa4oWxXajQRsRb/0e33Zx8NHmA=")
             .build()
 
         var isMitmBlocked = false

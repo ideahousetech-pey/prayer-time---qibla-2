@@ -54,6 +54,7 @@ class ComponentSecurityTest {
             putExtra("primitive_string", "Safe Text")
             putExtra("primitive_int", 42)
             putExtra("primitive_boolean", true)
+            putExtra("widget_ids", intArrayOf(101, 102))
             
             // Complex custom/Serializable objects that could trigger deserialization vulnerabilities are omitted in sanitization
             val dangerousObject = java.util.HashMap<String, String>().apply {
@@ -68,6 +69,7 @@ class ComponentSecurityTest {
         assertEquals("Safe Text", sanitizedBundle.getString("primitive_string"))
         assertEquals(42, sanitizedBundle.getInt("primitive_int"))
         assertTrue(sanitizedBundle.getBoolean("primitive_boolean"))
+        assertArrayEquals(intArrayOf(101, 102), sanitizedBundle.getIntArray("widget_ids"))
 
         // Complex types/serializable data fields MUST be completely removed to prevent deserialization attacks
         assertNull(sanitizedBundle.getSerializable("complex_map"))

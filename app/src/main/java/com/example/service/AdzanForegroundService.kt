@@ -34,7 +34,7 @@ class AdzanForegroundService : Service() {
         if (intent == null) {
             Log.d(TAG, "Service dijalankan ulang otomatis oleh Android OS.")
             startForegroundWithNotification()
-            return START_STICKY
+            return START_NOT_STICKY
         }
 
         // 2. Verifikasi Caller & Replay Protection (Integritas Pengirim)
@@ -50,20 +50,30 @@ class AdzanForegroundService : Service() {
             return START_NOT_STICKY
         }
 
-        // 4. Rate Limiting (Cegah DOS / Flooding CPU drain)
-        val now = System.currentTimeMillis()
-        if (now - lastActionTime < RATE_LIMIT_WINDOW_MS) {
-            Log.w(TAG, "Rate limit terlampaui untuk aksi: $action. Diabaikan.")
-            return START_STICKY
+        // 4. Rate Limiting (Cegah DOS / Flooding CPU drain; jangan blokir ACTION_STOP)
+        if (action != ACTION_STOP) {
+            val now = System.currentTimeMillis()
+            if (now - lastActionTime < RATE_LIMIT_WINDOW_MS) {
+                Log.w(TAG, "Rate limit terlampaui untuk aksi: $action. Diabaikan.")
+                return START_NOT_STICKY
+            }
+            lastActionTime = now
         }
-        lastActionTime = now
 
         Log.d(TAG, "Aksi terverifikasi aman dan dieksekusi: $action")
         when (action) {
             ACTION_START -> startForegroundWithNotification()
-            ACTION_STOP  -> stopSelf()
+            ACTION_STOP  -> {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                } else {
+                    @Suppress("DEPRECATION")
+                    stopForeground(true)
+                }
+                stopSelf()
+            }
         }
-        return START_STICKY   // Restart otomatis jika di-kill
+        return START_NOT_STICKY
     }
 
     private fun startForegroundWithNotification() {
@@ -81,7 +91,7 @@ class AdzanForegroundService : Service() {
 
         val notification = NotificationCompat.Builder(this, CHANNEL_ID_FG)
             .setContentTitle("Waktu Sholat & Adzan")
-            .setContentText("Layanan aktif mendengarkan jadwal sholat...")
+            .setContentText("Adzan sedang berkumandang...")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
@@ -92,7 +102,7 @@ class AdzanForegroundService : Service() {
                 startForeground(
                     NOTIFICATION_ID_FG,
                     notification,
-                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
                 )
             } else {
                 startForeground(NOTIFICATION_ID_FG, notification)

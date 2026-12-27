@@ -68,6 +68,10 @@ class TeacherAuthViewModel : ViewModel() {
             _uiState.value = _uiState.value.copy(errorMessage = "Password tidak boleh kosong.")
             return
         }
+        if (trimmedEmail.lowercase().endsWith("@siswa.internal")) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Akun siswa tidak dapat masuk melalui menu Guru.")
+            return
+        }
 
         _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
 
@@ -77,18 +81,16 @@ class TeacherAuthViewModel : ViewModel() {
                 val uid = result.user?.uid ?: throw IllegalStateException("UID tidak ditemukan")
 
                 val doc = firestore.collection("teachers").document(uid).get().await()
-                var teacher = doc.toObject(Teacher::class.java)
+                val teacher = doc.toObject(Teacher::class.java)
 
-                // Jika dokumen teacher belum ada (misal akun baru dibuat di console), inisialisasi default
                 if (teacher == null) {
-                    teacher = Teacher(
-                        teacherId = uid,
-                        name = result.user?.displayName ?: trimmedEmail.substringBefore("@"),
-                        email = trimmedEmail,
-                        role = Teacher.ROLE_GURU,
-                        classIds = emptyList()
+                    auth.signOut()
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        currentTeacher = null,
+                        errorMessage = "Akun ini belum terdaftar sebagai guru. Silakan daftar melalui menu Daftar Guru menggunakan kode aktivasi sekolah."
                     )
-                    firestore.collection("teachers").document(uid).set(teacher).await()
+                    return@launch
                 }
 
                 _uiState.value = _uiState.value.copy(

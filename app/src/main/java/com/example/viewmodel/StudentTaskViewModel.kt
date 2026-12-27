@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 
@@ -68,6 +69,39 @@ class StudentTaskViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow(StudentTaskUiState())
     val uiState: StateFlow<StudentTaskUiState> = _uiState.asStateFlow()
+
+    companion object {
+        internal fun calculateHijriPrayerLockState(
+            prayerType: String,
+            taskLocalDate: LocalDate,
+            nowDateTime: LocalDateTime,
+            fajr: LocalTime,
+            dhuhr: LocalTime,
+            asr: LocalTime,
+            maghrib: LocalTime,
+            isha: LocalTime
+        ): TaskLockState {
+            val prevDay = taskLocalDate.minusDays(1)
+            val (start, end) = when (prayerType) {
+                Submission.PRAYER_ISYA, Submission.PRAYER_TARAWIH ->
+                    LocalDateTime.of(prevDay, isha) to LocalDateTime.of(taskLocalDate, fajr)
+                Submission.PRAYER_SUBUH ->
+                    LocalDateTime.of(taskLocalDate, fajr) to LocalDateTime.of(taskLocalDate, dhuhr)
+                Submission.PRAYER_DZUHUR ->
+                    LocalDateTime.of(taskLocalDate, dhuhr) to LocalDateTime.of(taskLocalDate, asr)
+                Submission.PRAYER_ASHAR ->
+                    LocalDateTime.of(taskLocalDate, asr) to LocalDateTime.of(taskLocalDate, maghrib)
+                Submission.PRAYER_MAGHRIB ->
+                    LocalDateTime.of(taskLocalDate, maghrib) to LocalDateTime.of(taskLocalDate, isha)
+                else -> return TaskLockState.NOT_STARTED
+            }
+            return when {
+                nowDateTime.isBefore(start) -> TaskLockState.NOT_STARTED
+                nowDateTime.isBefore(end) -> TaskLockState.ACTIVE
+                else -> TaskLockState.EXPIRED
+            }
+        }
+    }
 
     fun clearSnackbar() {
         _uiState.value = _uiState.value.copy(snackbarMessage = null)
@@ -174,14 +208,21 @@ class StudentTaskViewModel : ViewModel() {
                 }.toMap()
 
                 val deviceZone = ZoneId.systemDefault()
-                val todayLocalDate = LocalDate.now(deviceZone)
-                val nowTime = LocalTime.now(deviceZone)
+                val nowDateTime = LocalDateTime.now(deviceZone)
+                val todayLocalDate = nowDateTime.toLocalDate()
+                val nowTime = nowDateTime.toLocalTime()
 
                 val fajrTime = parseTimeSafe(prayerTime?.fajr)
                 val dhuhrTime = parseTimeSafe(prayerTime?.dhuhr)
                 val asrTime = parseTimeSafe(prayerTime?.asr)
                 val maghribTime = parseTimeSafe(prayerTime?.maghrib)
                 val ishaTime = parseTimeSafe(prayerTime?.isha)
+
+                val activeRamadhanDate = if (ishaTime != null && !nowTime.isBefore(ishaTime)) {
+                    todayLocalDate.plusDays(1)
+                } else {
+                    todayLocalDate
+                }
 
                 val prayerDefinitions = listOf(
                     Submission.PRAYER_ISYA to "Isya",
@@ -197,9 +238,7 @@ class StudentTaskViewModel : ViewModel() {
                         .atZone(deviceZone)
                         .toLocalDate()
 
-                    val isPastDay = taskLocalDate.isBefore(todayLocalDate)
-                    val isFutureDay = taskLocalDate.isAfter(todayLocalDate)
-                    val isToday = taskLocalDate.isEqual(todayLocalDate)
+                    val isToday = taskLocalDate.isEqual(activeRamadhanDate)
 
                     val prayerItems = prayerDefinitions.map { (pType, pLabel) ->
                         val subKey = "${task.taskId}_$pType"
@@ -207,13 +246,19 @@ class StudentTaskViewModel : ViewModel() {
                         val isSelesai = submission?.status == Submission.STATUS_SELESAI
 
                         val lockState = when {
-                            isPastDay -> TaskLockState.EXPIRED
-                            isFutureDay -> TaskLockState.NOT_STARTED
-                            prayerTime == null -> TaskLockState.NOT_STARTED
                             fajrTime != null && dhuhrTime != null && asrTime != null && maghribTime != null && ishaTime != null -> {
-                                calculatePrayerLockState(pType, nowTime, fajrTime, dhuhrTime, asrTime, maghribTime, ishaTime)
+                                calculateHijriPrayerLockState(
+                                    pType,
+                                    taskLocalDate,
+                                    nowDateTime,
+                                    fajrTime,
+                                    dhuhrTime,
+                                    asrTime,
+                                    maghribTime,
+                                    ishaTime
+                                )
                             }
-                            else -> TaskLockState.NOT_STARTED
+                            else -> if (taskLocalDate.isBefore(todayLocalDate)) TaskLockState.EXPIRED else TaskLockState.NOT_STARTED
                         }
 
                         PrayerSubmissionUiModel(
@@ -298,6 +343,14 @@ class StudentTaskViewModel : ViewModel() {
                     } else taskItem
                 }
                 val completed = updatedItems.sumOf { it.prayerItems.count { p -> p.isSelesai } }
+
+                try {
+                    firestore.collection("students").document(currentUser.uid)
+                        .update("completedCount", completed)
+                        .await()
+                } catch (_: Exception) {
+                    // Fail-safe: jangan gagalkan update submission utama jika sinkronisasi ringkasan gagal
+                }
 
                 _uiState.value = _uiState.value.copy(
                     taskItems = updatedItems,
